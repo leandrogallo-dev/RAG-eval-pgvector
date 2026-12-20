@@ -1,3 +1,5 @@
+# app hecha con gemini
+
 import json
 import os
 from pathlib import Path

@@ -14,7 +14,7 @@ DB_CONFIG = {
     "user": "rag_user",
     "password": "rag_password",
     "host": "localhost",
-    "port": "5432",
+    "port": "5433",
 }
 
 MAX_CHUNKS = 200
@@ -86,5 +86,5 @@ def main():
         cur.close()
         conn.close()
 
-if __name__ == "__file__":
+if __name__ == "__main__":
     main()
