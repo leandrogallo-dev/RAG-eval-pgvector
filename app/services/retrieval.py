@@ -5,7 +5,7 @@ from app.services.embeddings import get_embedding
 def _format_vector(emb: list[float]) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in emb) + "]"
 
-def retrive_vector(question: str, top_k: int = 5) -> tuple[list[dict], float]:
+def retrieve_vector(question: str, top_k: int = 5) -> tuple[list[dict], float]:
     # busqueda de pgvectores usandos distancias (<=> coseno)
     t0 = time.perf_counter()
     query_emb = _format_vector(get_embedding(question))

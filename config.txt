@@ -1,0 +1,35 @@
+-- levantar la base de datos
+docker compose up -d
+
+-- ejecutar la ingesta
+python scripts/ingest.py
+
+-- test del scripts/test_retrieval.py
+python test/test_retrieval.py
+
+-- probar el pipeline completo
+python -c "
+from app.services.retrieval import retrieve_hybrid
+from app.services.llm import generate_answer
+
+for q in [
+    'What was the total revenue?',
+    'Who won the 2022 FIFA World Cup?'
+]:
+    print('\n====================================')
+    print('PREGUNTA:', q)
+    chunks, ret_ms = retrieve_hybrid(q, top_k=3)
+    answer, gen_ms = generate_answer(q, chunks)
+    print(f'Tiempos -> retrieval: {ret_ms:.1f} ms | generation: {gen_ms:.1f} ms')
+    print('RESPUESTA:\n', answer)
+"
+
+-- levantar un servidor local en la raiz "RAG-eval-pgvector/"
+uvicorn app.main:app --reload --port 8000
+
+-- ejecutar una evaluacion
+python scripts/eval.py
+
+-- abrir 2 terminales, una para la API, otra para el Dashboard
+t1: uvicorn app.main:app --reload --port 8000
+t2: streamlit run dashboard/app.py

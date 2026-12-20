@@ -3,10 +3,11 @@ import sys
 from pathlib import Path
 import psycopg2
 from datasets import load_dataset
-from app.services.embeddings import get_embedding
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT_DIR))
+
+from app.services.embeddings import get_embedding # this line after adding the project root to sys.path
 
 DB_CONFIG = {
     "dbname": "rag_db",
