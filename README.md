@@ -8,23 +8,88 @@ Designed as a production-style applied AI project focused on traceability, stric
 
 ## Architecture
 
-```text
-[SEC 10-K Dataset]
-        │
-        ▼  (scripts/ingest.py + Ollama nomic-embed-text)
-[PostgreSQL 16 + pgvector]
-   ├── chunks (vector(768) + HNSW index + tsvector GIN index)
-   └── query_logs (latency telemetry + user feedback)
-        │
-        ▼  (Hybrid Search: pgvector cosine + FTS fused via RRF)
-[FastAPI Backend]  ◄──►  [Ollama LLM (qwen2.5:3b / local)]
-   ├── POST /ask           Grounded answer + inline citations
-   ├── POST /feedback      👍 / 👎 persisted in PostgreSQL
-   ├── GET  /stats         Live usage & latency metrics
-   └── GET  /health        DB health check
-        │
-        ├──► [Streamlit Dashboard]  (Chat w/ sources + Eval & Stats tabs)
-        └──► [scripts/eval.py]      (Automated Vector vs. Hybrid benchmark)
+```mermaid
+flowchart TB
+    %% Estilos
+    classDef data fill:#1e293b,stroke:#64748b,color:#f8fafc,stroke-width:1.5px;
+    classDef db fill:#0f4c81,stroke:#38bdf8,color:#f8fafc,stroke-width:2px;
+    classDef service fill:#14532d,stroke:#4ade80,color:#f8fafc,stroke-width:1.5px;
+    classDef llm fill:#581c87,stroke:#c084fc,color:#f8fafc,stroke-width:2px;
+    classDef ui fill:#7c2d12,stroke:#fb923c,color:#f8fafc,stroke-width:1.5px;
+    classDef eval fill:#713f12,stroke:#facc15,color:#f8fafc,stroke-width:1.5px;
+
+    %% FASE 1: INGESTA OFFLINE
+    subgraph OFFLINE ["1. Pipeline de Ingesta (Offline)"]
+        direction LR
+        DS[("Dataset Hugging Face\nvirattt/financial-qa-10K")]:::data
+        ING["scripts/ingest.py\n(Deduplica contextos)"]:::service
+        EMB_O["Ollama: nomic-embed-text\nPOST /api/embed (768 dims)"]:::llm
+        EVAL_DS["data/eval_dataset.json\n(50 pares Q&A + contexto)"]:::eval
+
+        DS --> ING
+        ING -->|"Extrae 50 casos"| EVAL_DS
+        ING -->|"Contexto único"| EMB_O
+        EMB_O -->|"Vector float[768]"| ING
+    end
+
+    %% BASE DE DATOS
+    subgraph POSTGRES ["PostgreSQL 16 + pgvector (Docker :5432/:5433)"]
+        direction TB
+        CHUNKS[("Tabla: chunks\n• id, ticker, filing, content\n• embedding vector(768) [HNSW]\n• content_tsv tsvector [GIN]")]:::db
+        LOGS[("Tabla: query_logs\n• question, answer\n• retrieved_chunk_ids[]\n• retrieval_ms, generation_ms\n• feedback (1 / -1)")]:::db
+    end
+
+    ING -->|"INSERT chunks + vector"| CHUNKS
+
+    %% FASE 2: ONLINE / API
+    subgraph ONLINE ["2. Pipeline Online — FastAPI (app/main.py)"]
+        direction TB
+        USER(("Usuario / Cliente")):::ui
+        ST["Streamlit Dashboard\ndashboard/app.py\n• Tab 1: Chat + Citas + 👍/👎\n• Tab 2: Stats + Eval"]:::ui
+
+        API_ASK["POST /ask\n(question, top_k, mode)"]:::service
+        API_FB["POST /feedback\n(log_id, 1 | -1)"]:::service
+        API_ST["GET /stats\n(métricas SQL)"]:::service
+
+        RET_VEC["Vector Search\npgvector cosine (<=>)"]:::service
+        RET_KW["Keyword Search\ntsvector + ts_rank_cd"]:::service
+        RRF["Reciprocal Rank Fusion (RRF)\n1/(60+r_vec) + 1/(60+r_kw)"]:::service
+
+        LLM_GEN["Ollama: qwen2.5:3b\nPOST /api/chat (temp=0.1)\nStrict Grounding + Citas"]:::llm
+
+        USER <--> ST
+        ST -->|"pregunta"| API_ASK
+        ST -->|"calificación"| API_FB
+        ST -->|"consulta"| API_ST
+
+        API_ASK --> EMB_Q["get_embedding(question)"]:::llm
+        EMB_Q --> RET_VEC
+        API_ASK --> RET_KW
+
+        RET_VEC <-->|"Top 20 candidatos"| CHUNKS
+        RET_KW <-->|"Top 20 candidatos"| CHUNKS
+
+        RET_VEC --> RRF
+        RET_KW --> RRF
+        RRF -->|"Top-K chunks"| LLM_GEN
+        LLM_GEN -->|"Respuesta con [Chunk ID | Ticker]"| API_ASK
+        API_ASK -->|"INSERT telemetría"| LOGS
+        API_FB -->|"UPDATE feedback"| LOGS
+        API_ST <-->|"SELECT AVG / COUNT"| LOGS
+    end
+
+    %% FASE 3: EVALUACIÓN
+    subgraph EVAL ["3. Evaluación Automática (scripts/eval.py)"]
+        direction LR
+        EVAL_SCRIPT["scripts/eval.py\nCompara vector vs. hybrid"]:::eval
+        EVAL_RES["data/eval_results.json\n• Hit Rate@5\n• MRR\n• Avg Latency (ms)"]:::eval
+
+        EVAL_DS --> EVAL_SCRIPT
+        EVAL_SCRIPT <-->|"Mide ranking real"| CHUNKS
+        EVAL_SCRIPT --> EVAL_RES
+    end
+
+    EVAL_RES -.->|"Gráficos comparativos"| ST
 ```
 
 ### Key Features
