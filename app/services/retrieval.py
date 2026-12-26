@@ -46,10 +46,11 @@ def retrieve_hybrid(question: str, top_k: int = 5, rrf_k: int = 60, candidate_k:
             SELECT
                 id,
                 ROW_NUMBER() OVER (
-                    ORDER BY ts_rank_cd(content_tsv, plainto_tsquery('english', %(question)s)) DESC
+                    ORDER BY ts_rank_cd(content_tsv, replace(plainto_tsquery('english', %(question)s)::text, '&', '|')::tsquery) DESC
                 ) AS rank_kw
             FROM chunks
-            WHERE content_tsv @@ plainto_tsquery('english', %(question)s)
+            WHERE content_tsv @@ replace(plainto_tsquery('english', %(question)s)::text, '&', '|')::tsquery
+            ORDER BY rank_kw          -- acá: elige los mejores candidatos
             LIMIT %(candidate_k)s
         )
         SELECT
@@ -63,7 +64,7 @@ def retrieve_hybrid(question: str, top_k: int = 5, rrf_k: int = 60, candidate_k:
         LEFT JOIN vector_search v ON c.id = v.id
         LEFT JOIN keyword_search k ON c.id = k.id
         WHERE v.id IS NOT NULL OR k.id IS NOT NULL
-        ORDER BY score DESC
+        ORDER BY score DESC           -- ordena por RRF
         LIMIT %(top_k)s;
     """
 
