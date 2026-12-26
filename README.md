@@ -1,4 +1,4 @@
-# rag-eval-pgvector
+# RAG-eval-pgvector
 
 End-to-end **Hybrid RAG** system over **SEC 10-K financial filings** (`virattt/financial-qa-10K`), built with **PostgreSQL (`pgvector` + `tsvector` RRF)**, **FastAPI**, **Ollama**, and **Streamlit**, including automated retrieval evaluation (**Hit Rate@K** and **MRR**).
 
@@ -147,7 +147,7 @@ ollama pull qwen2.5:3b
 ```bash
 docker compose up -d
 ```
-If port `5432` is already in use on your machine, map the container to `5433:5432` in `docker-compose.yml` and set `POSTGRES_PORT=5433`.
+The container is exposed on host port `5433` (`5433:5432` in `docker-compose.yml`).
 
 Verify the extension and tables:
 ```bash
@@ -196,7 +196,7 @@ Opens in your browser at `http://localhost:8501`.
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `POSTGRES_HOST` | `localhost` | PostgreSQL host |
-| `POSTGRES_PORT` | `5432` | PostgreSQL port |
+| `POSTGRES_PORT` | `5433` | PostgreSQL port |
 | `POSTGRES_DB` | `rag_db` | Database name |
 | `POSTGRES_USER` | `rag_user` | Database user |
 | `POSTGRES_PASSWORD` | `rag_password` | Database password |
@@ -208,8 +208,6 @@ Opens in your browser at `http://localhost:8501`.
 ---
 
 ## Evaluation Results
-
-> Replace these placeholders with your actual output from `python scripts/eval.py`.
 
 | Mode | Hit Rate@5 | MRR | Avg Latency (ms) | Questions |
 |---|---|---|---|---|
